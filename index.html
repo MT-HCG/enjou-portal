@@ -71,7 +71,15 @@ h2 { font-size: 16px; margin: 0 0 12px; }
 .seg button[aria-pressed="true"] { background: var(--new); color: #fff; }
 .bars-hint { margin: 16px 0 0; }
 .breakdowns { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 16px; }
-.breakdown h3 { font-size: 13px; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
+.breakdown { align-self: start; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; }
+.breakdown[open] { padding-bottom: 8px; }
+.breakdown summary { cursor: pointer; padding: 9px 0; display: flex; align-items: baseline; gap: 8px; list-style: none; }
+.breakdown summary::-webkit-details-marker { display: none; }
+.breakdown summary::before { content: "▶"; font-size: 10px; color: var(--muted); transition: transform .15s; }
+.breakdown[open] summary::before { transform: rotate(90deg); }
+.breakdown h3 { font-size: 13px; color: var(--ink); margin: 0; font-weight: 700; }
+.breakdown summary .picked { font-size: 12px; color: var(--accent); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.breakdown summary .more { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .bar { display: grid; grid-template-columns: minmax(0, 9em) 1fr 2.5em; gap: 8px; align-items: center; width: 100%; padding: 3px 4px; border: 0; background: none; cursor: pointer; border-radius: 4px; text-align: left; font-size: 13px; }
 .bar:hover, .bar.sel { background: var(--chip); }
 .bar .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -341,6 +349,8 @@ const store = {
 let DATA = null, NEW = new Set(), UPD = new Set();
 const DEFAULT = { levels: ["S", "A", "B", "C"], category: "", area: "", shop: "", period: "", onlyNew: false, q: "", sort: "level" };
 // Remembered between openings: importance, area, store, period, sort. リスクカテゴリー starts at すべて every time.
+// Open/closed state of the breakdown sections (closed at first; remembered on this device only).
+const OPEN = Object.assign({ category: false, area: false, shop: false }, store.get("breakdowns", {}));
 let F = Object.assign({}, DEFAULT, store.get("filters", {}), { onlyNew: false, q: "", category: "" });
 
 function matches(c, skip) {
@@ -423,13 +433,15 @@ function render() {
     const list = countBy(cases.filter(c => matches(c, filterKey)), key);
     const max = Math.max(1, ...list.map(x => x[1]));
     const shown = limit ? list.slice(0, limit) : list;
-    return `<div class="breakdown"><h3>${title}</h3>${shown.map(([k, n]) => `
+    const picked = F[filterKey] ? `<span class="picked">：${esc(F[filterKey])}</span>` : "";
+    return `<details class="breakdown" data-bd="${filterKey}" ${OPEN[filterKey] ? "open" : ""}>
+      <summary><h3>${title}</h3>${picked}<span class="more">${list.length}項目</span></summary>${shown.map(([k, n]) => `
       <button class="bar ${F[filterKey] === k ? "sel" : ""}" data-bar="${filterKey}" data-v="${esc(k)}" title="${esc(k)}">
         <span class="name">${esc(k)}</span><span class="track"><span class="fill" style="width:${(n / max * 100).toFixed(1)}%"></span></span>
         <span class="cnt">${n}</span></button>`).join("") || `<div class="empty">該当なし</div>`}
-      ${limit && list.length > limit ? `<p class="hint">ほか ${list.length - limit} 店舗</p>` : ""}</div>`;
+      ${limit && list.length > limit ? `<p class="hint">ほか ${list.length - limit} 店舗</p>` : ""}</details>`;
   };
-  html.push(`<p class="hint bars-hint">棒を押すと、その項目で絞り込みます（もう一度押すと解除）。</p>
+  html.push(`<p class="hint bars-hint">見出しを押すと開閉します。棒を押すと、その項目で絞り込みます（もう一度押すと解除）。</p>
     <div class="breakdowns">${bars("リスクカテゴリー別", "リスクカテゴリー", "category")}${bars("エリア別", "エリア", "area")}${bars("店舗別（上位10）", "店舗", "shop", 10)}</div></section>`);
 
   // list
@@ -530,6 +542,12 @@ document.addEventListener("input", e => {
     const box = document.querySelector('[data-f="q"]'); box.focus(); box.setSelectionRange(box.value.length, box.value.length);
   }, 300);
 });
+document.addEventListener("toggle", e => {
+  const d = e.target;
+  if (!(d instanceof HTMLDetailsElement) || !d.dataset.bd) return;
+  OPEN[d.dataset.bd] = d.open;
+  store.set("breakdowns", OPEN);
+}, true);
 $("detail").addEventListener("click", e => { if (e.target === $("detail")) $("detail").close(); });
 
 // ---- start ------------------------------------------------------------------------------------
